@@ -1,0 +1,6 @@
+Hello Jarvis
+Who are you?
+Remember that I like coffee
+What do I like?
+exit
+

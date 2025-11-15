@@ -1,0 +1,42 @@
+Jarvis Memory Refactor – Open Issues
+====================================
+
+Context
+-------
+Current runtime uses `jarvis/memory.py` + `jarvis/core.py` (MemoryStore with `.add/.query`, Orchestrator with gap-fill workflow). New drafts (`jarvis/New memory.py`, `jarvis/new core.py`) introduce a `MemoryManager` with Profile/Episodic/Docs stores but aren’t wired up yet. Goal: replace the old files without regressing features (Ollama backend, offline-first, existing data in `data/memory/`).
+
+Blocking Problems
+-----------------
+1. **Invalid Chroma persistence call**
+   - `New memory.py` instantiates `chromadb.Client(...)` then calls `self.client.persist()` in `ChromaStore.add()`. The `Client` class has no `persist()` method (already caused runtime crashes earlier). Needs to switch to `chromadb.PersistentClient` or drop the explicit persist call.
+
+2. **No drop-in replacement API**
+   - Current `Orchestrator` expects a MemoryStore exposing `.add(text, meta)` and `.query(text, k)`. The new `MemoryManager` only offers `save_fact`, `save_episode`, `hybrid_recall`, etc., and the `new core.py` file is just a stub. A full `core.py` rewrite must:
+     * Keep gap-fill step and chat history logic.
+     * Decide when to call `save_fact` vs `save_episode`.
+     * Feed `hybrid_recall(...)` (and optionally docs) into the prompt.
+     * Preserve the `_should_memorize` semantics or an improved equivalent.
+
+3. **Data migration strategy**
+   - Existing memories live under `data/memory/` in a single Chroma collection (name from `.env` `JARVIS_COLLECTION`). The new layout uses:
+     * SQLite DB at `data/memory/profile.sqlite3`
+     * Chroma collection `jarvis_episodes`
+     * Chroma collection `jarvis_files`
+   - Need a plan to migrate or reset old data to avoid crashes (e.g., detect old collection and import or archive it).
+
+4. **Prompt/content shaping**
+   - `MemoryManager.hybrid_recall()` returns strings prefixed with `FACT:` / `NOTE:` etc., but `core.py` has to decide how many to include, avoid prompt bloat, and reconcile with the old `top_k_mem` setting.
+
+5. **Dependency/perf considerations**
+   - Embedding cache (`LRUCache`) is new; ensure thread safety or document single-thread assumption.
+   - SQLite connections should enable WAL/PRAGMA for concurrency or at least close cleanly.
+
+6. **Testing + voice/tooling compatibility**
+   - After swapping files, CLI (`python -m jarvis.main`) and GUI (`scripts/start_jarvis.bat`) must still run without additional env tweaks.
+
+What to ask ChatGPT (browser)
+-----------------------------
+1. Review `jarvis/New memory.py` for the issues above (persistence call, API gaps, migration, prompt shaping, thread/connection handling) and propose fixes.
+2. Design a full replacement `jarvis/core.py` that integrates `MemoryManager`, keeps existing behavior (gap fill, history, remember-triggers), and exposes the same CLI/GUI interface.
+3. Outline migration steps for legacy `data/memory` contents.
+4. Provide final, drop-in file contents for `jarvis/memory.py` and `jarvis/core.py`, plus any new helpers needed.

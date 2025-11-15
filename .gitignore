@@ -1,0 +1,17 @@
+# Virtual environment
+.venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Local data and models (big, local only)
+data/
+
+# Local config (never push)
+.env
+.env.local
+
+# Any local models/voices if they are under this folder
+models/
+voices/
